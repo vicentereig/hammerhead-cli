@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hammerhead-cli — Long rides. Short commands.</title>
+  <meta name="description" content="Archive your Karoo rides as original FIT files, browse routes and watch for new activities with an unofficial Hammerhead CLI for macOS.">
+  <link rel="canonical" href="https://oss.vicente.services/hammerhead-cli/">
+  <meta property="og:url" content="https://oss.vicente.services/hammerhead-cli/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="hammerhead-cli — Long rides. Short commands.">
+  <meta property="og:description" content="Keep your Karoo rides on your Mac. Explore two mountain rides, then start your own FIT archive.">
+  <meta property="og:image" content="https://oss.vicente.services/hammerhead-cli/social.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="640">
+  <meta property="og:image:alt" content="Hammerhead CLI by Vicente Reig. An orange GPS computer floats over a folded mountain map.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="hammerhead-cli — Long rides. Short commands.">
+  <meta name="twitter:description" content="An unofficial Hammerhead Dashboard client for macOS.">
+  <meta name="twitter:image" content="https://oss.vicente.services/hammerhead-cli/ride-card.png">
+  <link rel="icon" type="image/svg+xml" href="logo.svg">
+  <link rel="preload" href="fonts/space-grotesk-latin-700.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="rides.js"></script>
+  <script defer src="demo.js"></script>
+</head>
+<body id="top">
+  <a href="#rides" class="skip">Skip to the rides</a>
+  <header>
+    <a class="author" href="https://vicente.services/"><span aria-hidden="true"></span>Vicente Reig</a>
+    <span>Independent software</span>
+  </header>
+  <main>
+    <section class="hero" aria-labelledby="product">
+      <div>
+        <h1 id="product">hammerhead-cli</h1>
+        <p class="subtitle">Long rides. Short commands.</p>
+        <p class="summary">Bring your Karoo rides home. Browse routes, watch for new rides and save the original FIT files on your Mac with an unofficial Hammerhead Dashboard client.</p>
+        <div class="command"><code>cargo install --git https://github.com/vicentereig/hammerhead-cli --locked</code></div>
+        <nav><a href="#start">Quick start ↓</a><a href="https://github.com/vicentereig/hammerhead-cli">GitHub ↗</a><a href="#rides">Explore the rides ↓</a></nav>
+      </div>
+      <img src="art.png" width="1254" height="1254" alt="An orange bike computer showing a terminal prompt and an elevation trace above a folded trail map." fetchpriority="high">
+    </section>
+    <section class="chapter" id="rides" aria-labelledby="ride-title">
+      <div class="heading"><h2 id="ride-title">Where did the climbing happen?</h2><span class="label">01 / Ride explorer</span></div>
+      <p>Two stretches of mountain road in eastern Spain, recorded on a Karoo. Move along the profile to follow the ride and see how the climbing adds up.</p>
+      <div id="explorer" hidden>
+        <div class="switch" role="group" aria-label="Ride section">
+          <button type="button" aria-pressed="true">Sierra de Gúdar <span>74.7 km</span></button>
+          <button type="button" aria-pressed="false">Maestrazgo <span>106.6 km</span></button>
+        </div>
+        <div class="atlas">
+          <div class="map">
+            <svg id="map" viewBox="0 0 1200 520" role="img" aria-label="Shaded relief with a route, town labels and a moving position marker">
+              <image id="terrain" width="1200" height="520"/>
+              <g id="names"></g>
+              <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <path id="casing" stroke="#fff9e8" stroke-width="10"/>
+                <path id="track" stroke="#2c312f" stroke-width="5"/>
+                <path id="progress" stroke="#f34d0b" stroke-width="6"/>
+              </g>
+              <g id="ends"></g>
+              <g id="rider"><circle r="19" fill="#ff5716" opacity=".35"/><circle r="11" fill="#ff540d" stroke="#fff" stroke-width="5"/></g>
+              <g transform="translate(1145 56)"><circle r="33" fill="#faf4e7"/><g id="compass"><path d="M0-21 11 15 0 9-11 15Z" fill="#232520"/><path d="M0-21 11 15 0 9Z" fill="#ff5716"/></g></g>
+            </svg>
+          </div>
+          <div class="stats">
+            <div>Distance <strong id="distance"></strong></div>
+            <div>Elevation <strong id="altitude"></strong></div>
+            <div>Ascent so far <strong id="gain"></strong></div>
+            <div>Total ascent <strong id="total"></strong></div>
+          </div>
+          <div class="graph">
+            <svg viewBox="0 0 1000 135" preserveAspectRatio="none" aria-hidden="true">
+              <path d="M0 25H1000M0 75H1000M0 125H1000" stroke="#c7c0ad" stroke-dasharray="3 5"/>
+              <path id="area" fill="#d7d2c2"/>
+              <path id="climbed" fill="#ff692e"/>
+              <path id="ridge" fill="none" stroke="#221f19" stroke-width="2" vector-effect="non-scaling-stroke"/>
+            </svg>
+            <div id="handle"></div>
+            <input id="scrub" type="range" min="0" aria-label="Distance along the selected ride">
+          </div>
+          <div class="scale"><span>0 km</span><button type="button" id="summit"></button><span id="length"></span></div>
+        </div>
+        <details><summary>How the map and ascent were calculated</summary>
+          <p>These are middle sections of two FIT recordings. The map follows the direction of travel, so the north arrow rotates between rides. Each point covers about 50 metres. Estimated ascent sums positive changes in the sampled elevation, rounded to metres. Your device may use different smoothing.</p>
+          <p>The website draws this interactive profile from the exported data. The CLI saves the FIT files. The published samples omit the original endpoints, GPS coordinates, timestamps and rider identifiers. The roads shown are still identifiable.</p>
+          <p>Terrain from <a href="https://registry.opendata.aws/terrain-tiles/">Mapzen Terrain Tiles</a>. Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey.</p>
+        </details>
+        <p class="credit">Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> via <a href="https://protomaps.com/">Protomaps</a> · Relief from <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Mapzen</a></p>
+      </div>
+      <noscript>Enable JavaScript to explore both ride profiles.</noscript>
+    </section>
+    <section class="chapter" id="start">
+      <div class="heading"><h2>Start your ride archive.</h2><span class="label">02 / Quick start</span></div>
+      <p>Install with <a href="https://rustup.rs/">Cargo</a> using the command above. You’ll need macOS and a personal Hammerhead API client.</p>
+      <ol>
+        <li><div><h3>Register your app.</h3><p>Follow <a href="https://support.hammerhead.io/hc/en-us/articles/43558376710683-Creating-a-Developer-Account">Hammerhead’s guide</a>, then add this exact redirect URL in API settings. You can use <a href="logo.svg" download="hammerhead-cli.svg">this SVG logo ↓</a> for your client.</p></div><div class="command"><code>http://127.0.0.1:3001/callback</code></div></li>
+        <li><div><h3>Sign in once.</h3><p>Enter your client ID and secret at the prompts. Approve read access in your browser. Your Mac stores the session in Keychain.</p></div><div class="command"><code>hammerhead auth login</code></div></li>
+        <li><div><h3>Save the original files.</h3><p>Choose an archive folder. Run sync again after your next ride and it skips files you already have.</p></div><div class="command"><code>hammerhead activities sync --directory ~/Rides</code></div></li>
+      </ol>
+    </section>
+    <section class="chapter" id="commands">
+      <div class="heading"><h2>After the ride.</h2><span class="label">03 / Commands</span></div>
+      <div class="cheatsheet">
+        <p>List ten rides</p><div class="command"><code>hammerhead activities list --per-page 10</code></div>
+        <p>Browse saved routes</p><div class="command"><code>hammerhead routes list</code></div>
+        <p>Watch for new activities every five minutes</p><div class="command"><code>hammerhead activities watch</code></div>
+        <p>Stream signed notifications with a <a href="https://github.com/vicentereig/hammerhead-cli#receive-webhooks">webhook</a></p><div class="command"><code>hammerhead webhooks listen --json</code></div>
+      </div>
+    </section>
+  </main>
+  <footer>
+    <img width="48" height="48" src="logo.svg" alt="">
+    <nav><a href="https://github.com/vicentereig/hammerhead-cli">Source ↗</a><a href="https://github.com/vicentereig/hammerhead-cli/issues">Issues ↗</a><a href="https://oss.vicente.services/garmin-cli/">garmin-cli ↗</a><a href="#top">Back to top ↑</a></nav>
+    <p>Built with Rust by <a href="https://vicente.services/">Vicente Reig</a>. Independent of Hammerhead and SRAM.</p>
+  </footer>
+  <div class="sr" role="status"></div>
+</body>
+</html>

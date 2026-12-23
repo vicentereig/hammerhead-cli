@@ -1,0 +1,75 @@
+[![hammerhead-cli · Long rides. Short commands.](website/social.png)](https://oss.vicente.services/hammerhead-cli/)
+
+# hammerhead-cli
+
+[Explore the rides](https://oss.vicente.services/hammerhead-cli/#rides) · [Sign in](#sign-in) · [Commands](#commands) · [Webhooks](#receive-webhooks)
+
+`hammerhead` is an unofficial macOS command-line client for Hammerhead Dashboard. It reads activities and saved routes, shows individual ride details and downloads original FIT files. It requests only `activity:read` and `route:read`.
+
+## Installation
+
+On macOS, install [Rust and Cargo](https://rustup.rs/), then run `cargo install --git https://github.com/vicentereig/hammerhead-cli --locked`. The installed command is `hammerhead`.
+
+## Sign in
+
+1. Follow [Hammerhead’s developer account instructions](https://support.hammerhead.io/hc/en-us/articles/43558376710683-Creating-a-Developer-Account) to [register a personal API client](https://dashboard.hammerhead.io/partner/signup). This requires an app name, description, SVG logo and acceptance of the API agreement. You can [download the CLI logo](https://oss.vicente.services/hammerhead-cli/logo.svg) for your personal client.
+2. In API settings, register the redirect URL exactly as `http://127.0.0.1:3001/callback`. For a busy port, register a different port and pass it to login with `--port`.
+3. Run `hammerhead auth login`. Enter the API client ID and secret at the hidden prompts. The CLI can also read `HAMMERHEAD_CLIENT_ID` and `HAMMERHEAD_CLIENT_SECRET` from the process environment.
+4. Sign in with SRAM in your browser and approve the permissions. The CLI waits up to three minutes for the redirect on this computer. Use `--no-browser` to open the printed URL yourself. Check the terminal for the result.
+
+The CLI stores one client and session in macOS Keychain. It refreshes tokens as needed. Your SRAM password stays in the browser. The [authentication research](AUTH.md) explains why this build requires personal API credentials.
+
+## Commands
+
+| Command | Result |
+| --- | --- |
+| `hammerhead auth status` | Check local session and expiry without contacting Hammerhead |
+| `hammerhead auth logout` | Delete the local credentials and tokens, leaving the server connection intact |
+| `hammerhead activities list` | Print a page of ride summaries as JSON |
+| `hammerhead activities get ID` | Print a single activity as JSON |
+| `hammerhead activities download ID --output PATH` | Save a new FIT file without overwriting an existing file |
+| `hammerhead activities sync --directory DIR` | Download missing FIT files and print JSON counts for downloaded and skipped rides |
+| `hammerhead activities watch` | Poll for new rides and print each new summary as a JSON line |
+| `hammerhead webhooks listen` | Receive verified activity notifications on loopback |
+| `hammerhead webhooks listen --json` | Print one JSON line per verified delivery |
+| `hammerhead routes list` | Print a page of route summaries as JSON |
+
+Both list commands take `--page` (starts at 1) and `--per-page` (1–100, default 10). Get the activity ID from the `data` array. If a command reports access denied, repeat login and check the granted permissions.
+
+## Keep a local ride archive
+
+Use `activities sync` after signing in. The first run downloads all available activities to `DIR` as `<activityId>.fit`. Later runs skip existing regular files by name without checking their contents. Keep the directory private because rides may contain location data. Sync checks FIT headers and declared lengths before saving. It continues past malformed or missing rides, reports failures and exits with a nonzero status on an incomplete sync. Completed files remain in place. Rerun the same command to resume.
+
+Use `activities watch` for notifications on a laptop without a public URL. The first complete scan establishes a baseline. Each subsequent scan prints previously unseen summaries. The default wait between scans is 300 seconds. Set `--interval SECONDS` to change it. Both commands scan all pages, requesting 100 activities per page. Large accounts may need a longer interval.
+
+Watch retries temporary connection errors, rate limits, server errors and changes in page totals on the next interval. Watch keeps seen IDs in memory until you stop it with Ctrl-C. It does not write files. After downtime, run sync to pick up rides that became part of the new baseline.
+
+## Receive webhooks
+
+Hammerhead sends a notification for a new activity or a manual retry. The [API specification](https://api.hammerhead.io/v1/docs/openapi.yml) includes notifications under `activity:read`. It documents no automatic retries.
+
+1. Run `hammerhead webhooks listen`. Provide the webhook secret from your developer account at the hidden prompt or through `HAMMERHEAD_WEBHOOK_SECRET`. Keep it separate from the OAuth client secret. The listener works without a local OAuth session.
+2. Forward a public HTTPS endpoint to `http://127.0.0.1:8787/webhooks/hammerhead` using a reverse proxy or tunnel. Preserve the POST body and `X-Hmac-Signature` header. The CLI binds only to IPv4 loopback and never creates a tunnel. Use `--port` to change the listener port.
+3. Configure the public URL in [Dashboard API settings](https://support.hammerhead.io/hc/en-us/articles/43558376710683-Creating-a-Developer-Account). Keep the listener and forwarding service running to receive events.
+
+The listener verifies the HMAC-SHA256 signature over the original body before parsing it. It limits bodies to 16 KiB and prints `activityId` and `userId`. With `--json`, standard output contains only JSON lines. Diagnostic messages go to standard error. Retried deliveries can repeat, so use both IDs to identify the same ride. The listener does not download rides or store notifications.
+
+Signature encoding remains unverified against live deliveries. The listener accepts hexadecimal and padded standard Base64 with an optional `sha256=` prefix.
+
+## Build and verification
+
+On macOS with a current Rust toolchain, run `cargo install --locked --path .` to install the binary in Cargo’s bin directory. The repository and Cargo package are named `hammerhead-cli`.
+
+Run `cargo test --locked`. The [integration tests](tests/) use real loopback listeners, synthetic HTTP responses and an in-memory credential store. They need no account or secrets. Live developer registration, callback acceptance, SRAM consent and webhook delivery still need verification with a registered app.
+
+Run `node --test tests/site.test.cjs` to check public asset references, social image dimensions and ride data.
+
+## Ride explorer
+
+[![A section through the Sierra de Gúdar](website/ride-card.png)](https://oss.vicente.services/hammerhead-cli/#rides)
+
+The project site follows two mountain ride sections from local Karoo recordings. It uses simplified pixel positions, sampled elevation and distance. The original endpoints, GPS coordinates, rider identifiers and timestamps are omitted. The public map still identifies the roads. Estimated ascent is the sum of positive elevation changes between samples, which may differ from the device total.
+
+The maps combine [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Protomaps](https://docs.protomaps.com/basemaps/downloads) with relief derived from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. [Terrain credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) · [Space Grotesk license](website/fonts/OFL.txt).
+
+Independent project by [Vicente Reig](https://vicente.services/). No affiliation with Hammerhead or SRAM.

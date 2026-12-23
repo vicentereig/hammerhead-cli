@@ -1,0 +1,8 @@
+/target/
+.env
+*.fit
+/bin/hammerhead
+.bb/
+*.gpx
+*.tcx
+.DS_Store

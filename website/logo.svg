@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" role="img" aria-label="Hammerhead CLI">
+  <path fill="#f95312" d="M1 12 10 3h47l6 7-5 15H48l-8 32-6 4H15l9-36H2Z"/>
+  <path fill="#1e1d19" d="M6 13 12 7h43l4 4-3 10H45l-8 33-5 3H20l9-36H5Z"/>
+  <path fill="none" stroke="#faf4e7" stroke-width="4" d="m31 12 6 6-10 5m1 6h10"/>
+  <path fill="#f95312" d="m25 48 6-9 2 3 6-8-4 14Z"/>
+</svg>
