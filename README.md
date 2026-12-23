@@ -74,7 +74,14 @@ On macOS with a current Rust toolchain, run `cargo install --locked --path .` to
 
 Run `cargo test --locked`. The [integration tests](tests/) use real loopback listeners, synthetic HTTP responses and an in-memory credential store. They need no account or secrets. Live developer registration, callback acceptance, SRAM consent and webhook delivery still need verification with a registered app.
 
-Run `node --test tests/site.test.cjs` to check public asset references, social image dimensions and ride data.
+Run `node --test tests/site.test.cjs` to check public asset references, social image dimensions, ride data and the install commands copied by the site.
+
+### Publishing a release
+
+1. Update the version in `Cargo.toml` and `Cargo.lock`, add `docs/releases/vX.Y.Z.md`, and merge those changes into `main`.
+2. Push a matching `vX.Y.Z` tag. The [release workflow](.github/workflows/release.yml) tests the tagged source, builds both Mac binaries and publishes the archives with `checksums.txt`.
+3. The [Homebrew tap](https://github.com/vicentereig/homebrew-tap/actions/workflows/update-hammerhead.yml) checks the latest stable release daily at 06:23 UTC and verifies both downloads before updating the formula. For an immediate update, run `gh workflow run update-hammerhead.yml -R vicentereig/homebrew-tap` after the release is live.
+4. Once the tap updates, run `brew update`, install or upgrade Hammerhead, then run `brew test vicentereig/tap/hammerhead`.
 
 ## Ride explorer
 
