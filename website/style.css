@@ -99,4 +99,3 @@ footer img{grid-row:span 2}
   footer img{grid-row:span 1}
 }
 @media(max-width:420px){.author{font-size:.95rem}header{font-size:.58rem}.hero nav{font-size:.84rem;gap:.65rem}.scale{font-size:.65rem}.map text{font-size:32px}}
-@media(min-width:1200px){.hero code{font-size:.77rem}}

@@ -42,3 +42,83 @@ test('each ride uses map pixels, elevation, distance and ascent only', () => {
     }
   }
 });
+
+test('install path uses Homebrew for macOS with Cargo Git fallback and working copy control', async () => {
+  const html = read('index.html');
+  const readme = fs.readFileSync(path.join(__dirname, '../README.md'), 'utf8');
+  const brewInstall = 'brew install vicentereig/tap/hammerhead';
+  const brewUpgrade = 'brew upgrade vicentereig/tap/hammerhead';
+  const versionCheck = 'hammerhead --version';
+  const cargoGit = 'cargo install --git https://github.com/vicentereig/hammerhead-cli --locked';
+  const releasesUrl = 'https://github.com/vicentereig/hammerhead-cli/releases';
+
+  const commands = [...html.matchAll(/<div class="command"><code>([^<]+)<\/code><\/div>/g)].map(m => m[1]);
+  assert.equal(commands[0], brewInstall);
+
+  for (const [name, content] of [['website/index.html', html], ['README.md', readme]]) {
+    assert.ok(content.includes(brewInstall), `${name} missing brew install`);
+    assert.ok(content.includes(brewUpgrade), `${name} missing brew upgrade`);
+    assert.ok(content.includes(versionCheck), `${name} missing version check`);
+    assert.ok(content.includes(cargoGit), `${name} missing cargo git install`);
+    assert.ok(content.includes(releasesUrl), `${name} missing releases link`);
+    assert.match(content, /macOS \(Intel and Apple Silicon\)/, `${name} missing macOS arch note`);
+  }
+
+  const elements = new Map();
+  const makeEl = () => ({
+    attrs: {},
+    style: { setProperty() {} },
+    classList: {},
+    innerHTML: '',
+    textContent: '',
+    hidden: false,
+    children: [],
+    setAttribute(k, v) { this.attrs[k] = String(v); },
+    getAttribute(k) { return this.attrs[k]; },
+    addEventListener() {},
+    append(child) { this.children.push(child); },
+    getBoundingClientRect() { return { left: 0, top: 0, width: 1200, height: 520 }; },
+  });
+  const srEl = makeEl();
+  const commandBoxes = commands.map(text => {
+    const code = makeEl();
+    code.textContent = text;
+    const box = makeEl();
+    box.querySelector = sel => sel === 'code' ? code : null;
+    return box;
+  });
+  const tabEls = [makeEl(), makeEl()];
+  const copied = [];
+  const context = {
+    rides: vm.runInNewContext(read('rides.js') + '\nrides'),
+    document: {
+      getElementById(id) {
+        if (!elements.has(id)) elements.set(id, makeEl());
+        return elements.get(id);
+      },
+      querySelector(sel) { return sel === '.sr' ? srEl : null; },
+      querySelectorAll(sel) {
+        if (sel === '.switch button') return tabEls;
+        if (sel === '.command') return commandBoxes;
+        return [];
+      },
+      createElement() { return makeEl(); },
+    },
+    navigator: {
+      clipboard: { async writeText(text) { copied.push(text); } },
+    },
+    window: { getSelection() { return { selectAllChildren() {} }; } },
+    setTimeout: () => 0,
+  };
+  vm.runInNewContext(read('demo.js'), context);
+
+  for (const [index, command] of commands.entries()) {
+    if (command !== brewInstall && command !== cargoGit) continue;
+    const [copyButton] = commandBoxes[index].children;
+    assert.equal(copyButton.getAttribute('aria-label'), 'Copy ' + command);
+    await copyButton.onclick();
+    assert.equal(copied.pop(), command);
+    assert.equal(srEl.textContent, 'Copied ' + command);
+  }
+  assert.ok(commands.includes(cargoGit));
+});

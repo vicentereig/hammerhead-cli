@@ -8,7 +8,19 @@
 
 ## Installation
 
-On macOS, install [Rust and Cargo](https://rustup.rs/), then run `cargo install --git https://github.com/vicentereig/hammerhead-cli --locked`. The installed command is `hammerhead`.
+Install Hammerhead on macOS (Intel and Apple Silicon) with [Homebrew](https://brew.sh/).
+
+```sh
+brew install vicentereig/tap/hammerhead
+```
+
+Check the installed version with `hammerhead --version`. Upgrade later with `brew upgrade vicentereig/tap/hammerhead`.
+
+You can also download a prebuilt binary from [GitHub releases](https://github.com/vicentereig/hammerhead-cli/releases) or build from Git with [Rust and Cargo](https://rustup.rs/).
+
+```sh
+cargo install --git https://github.com/vicentereig/hammerhead-cli --locked
+```
 
 ## Sign in
 

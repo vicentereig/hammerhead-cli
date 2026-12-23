@@ -36,7 +36,7 @@
         <h1 id="product">hammerhead-cli</h1>
         <p class="subtitle">Long rides. Short commands.</p>
         <p class="summary">Bring your Karoo rides home. Browse routes, watch for new rides and save the original FIT files on your Mac with an unofficial Hammerhead Dashboard client.</p>
-        <div class="command"><code>cargo install --git https://github.com/vicentereig/hammerhead-cli --locked</code></div>
+        <div class="command"><code>brew install vicentereig/tap/hammerhead</code></div>
         <nav><a href="#start">Quick start ↓</a><a href="https://github.com/vicentereig/hammerhead-cli">GitHub ↗</a><a href="#rides">Explore the rides ↓</a></nav>
       </div>
       <img src="art.png" width="1254" height="1254" alt="An orange bike computer showing a terminal prompt and an elevation trace above a folded trail map." fetchpriority="high">
@@ -93,7 +93,16 @@
     </section>
     <section class="chapter" id="start">
       <div class="heading"><h2>Start your ride archive.</h2><span class="label">02 / Quick start</span></div>
-      <p>Install with <a href="https://rustup.rs/">Cargo</a> using the command above. You’ll need macOS and a personal Hammerhead API client.</p>
+      <div class="cheatsheet">
+        <p>Install with <a href="https://brew.sh/">Homebrew</a> on macOS (Intel and Apple Silicon).</p>
+        <div class="command"><code>brew install vicentereig/tap/hammerhead</code></div>
+      </div>
+      <details>
+        <summary>Check your version, upgrade or install without Homebrew</summary>
+        <p>Check the installed version with <code>hammerhead --version</code>. To upgrade, run <code>brew upgrade vicentereig/tap/hammerhead</code>.</p>
+        <p>You can also download a Mac binary from <a href="https://github.com/vicentereig/hammerhead-cli/releases">GitHub releases ↗</a> or build from Git with <a href="https://rustup.rs/">Rust and Cargo</a>.</p>
+        <div class="command"><code>cargo install --git https://github.com/vicentereig/hammerhead-cli --locked</code></div>
+      </details>
       <ol>
         <li><div><h3>Register your app.</h3><p>Follow <a href="https://support.hammerhead.io/hc/en-us/articles/43558376710683-Creating-a-Developer-Account">Hammerhead’s guide</a>, then add this exact redirect URL in API settings. You can use <a href="logo.svg" download="hammerhead-cli.svg">this SVG logo ↓</a> for your client.</p></div><div class="command"><code>http://127.0.0.1:3001/callback</code></div></li>
         <li><div><h3>Sign in once.</h3><p>Enter your client ID and secret at the prompts. Approve read access in your browser. Your Mac stores the session in Keychain.</p></div><div class="command"><code>hammerhead auth login</code></div></li>
@@ -112,7 +121,7 @@
   </main>
   <footer>
     <img width="48" height="48" src="logo.svg" alt="">
-    <nav><a href="https://github.com/vicentereig/hammerhead-cli">Source ↗</a><a href="https://github.com/vicentereig/hammerhead-cli/issues">Issues ↗</a><a href="https://oss.vicente.services/garmin-cli/">garmin-cli ↗</a><a href="#top">Back to top ↑</a></nav>
+    <nav><a href="https://github.com/vicentereig/hammerhead-cli">Source ↗</a><a href="https://github.com/vicentereig/hammerhead-cli/releases">Releases ↗</a><a href="https://github.com/vicentereig/hammerhead-cli/issues">Issues ↗</a><a href="https://oss.vicente.services/garmin-cli/">garmin-cli ↗</a><a href="#top">Back to top ↑</a></nav>
     <p>Built with Rust by <a href="https://vicente.services/">Vicente Reig</a>. Independent of Hammerhead and SRAM.</p>
   </footer>
   <div class="sr" role="status"></div>
