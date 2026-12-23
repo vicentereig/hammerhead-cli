@@ -72,4 +72,8 @@ The project site follows two mountain ride sections from local Karoo recordings.
 
 The maps combine [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) via [Protomaps](https://docs.protomaps.com/basemaps/downloads) with relief derived from [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/). Europe terrain data produced using Copernicus data and information funded by the European Union – EU-DEM layers. Global GMTED2010 and SRTM terrain data courtesy of the U.S. Geological Survey. [Terrain credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) · [Space Grotesk license](website/fonts/OFL.txt).
 
+## License
+
+The Hammerhead CLI code is available under the [MIT License](LICENSE). The map data, terrain and fonts retain their respective licenses and credits listed above.
+
 Independent project by [Vicente Reig](https://vicente.services/). No affiliation with Hammerhead or SRAM.

@@ -2,6 +2,7 @@
 name = "hammerhead-cli"
 version = "0.1.0"
 edition = "2024"
+license = "MIT"
 publish = false
 description = "Unofficial read-only CLI for the Hammerhead Karoo Dashboard"
 
