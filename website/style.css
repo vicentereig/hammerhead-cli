@@ -17,7 +17,7 @@ header,.heading,.scale{justify-content:space-between}
 header,.label,.stats,.scale{font:1em/1.2 var(--mono);text-transform:uppercase}
 header{padding:clamp(1.3rem,3.2vw,2.75rem) 0 1.1rem;border-bottom:2px solid;font-size:clamp(.65rem,1.4vw,1.125rem)}
 .author{gap:.75em;font:bold clamp(1.1rem,2.1vw,1.65rem)/1.2 Arial,sans-serif;text-transform:none;text-decoration:none;letter-spacing:-.045em}
-.author span{width:.43em;height:1em;background:var(--ink);transform:skew(-23deg);box-shadow:.6em 0 #b93608,1.2em 0 var(--orange);margin:0 1.42em 0 .22em}
+.author img{width:1.75em;height:1.75em}
 .hero{display:grid;grid-template-columns:58% 40%;align-items:center;gap:2%;padding:clamp(2rem,4vw,3.3rem) 0}
 .hero img{width:100%;height:auto;display:block}
 h1{font-size:min(7.23vw,5.85rem);letter-spacing:-.068em;margin-left:-.04em}

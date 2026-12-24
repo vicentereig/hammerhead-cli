@@ -122,3 +122,13 @@ test('install path uses Homebrew for macOS with Cargo Git fallback and working c
   }
   assert.ok(commands.includes(cargoGit));
 });
+
+test('header, footer and favicon share the Hammerhead CLI logo', () => {
+  const html = read('index.html');
+  for (const tag of ['header', 'footer']) {
+    const section = html.split('<' + tag + '>')[1].split('</' + tag + '>')[0];
+    assert.match(section, /<img [^>]*src="logo\.svg"[^>]*alt=""/);
+  }
+  assert.match(html, /<link rel="icon" [^>]*href="logo\.svg"/);
+  assert.match(read('logo.svg'), /<svg [^>]*aria-label="hammerhead-cli"/);
+});
