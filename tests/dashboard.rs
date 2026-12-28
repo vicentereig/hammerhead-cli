@@ -14,15 +14,28 @@ fn client(server: &MockServer) -> Dashboard {
 
 // Act as the browser on a real loopback socket. No rider account or OS credentials.
 async fn consent(api: &Dashboard, result: &str) -> anyhow::Result<()> {
+    consent_with_scopes(api, result, &[], "activity:read route:read").await
+}
+
+async fn consent_with_scopes(
+    api: &Dashboard,
+    result: &str,
+    scopes: &[String],
+    expected: &str,
+) -> anyhow::Result<()> {
     let (tx, rx) = tokio::sync::oneshot::channel::<Url>();
-    let login = api.login(
-        Credentials {
+    let login = async {
+        let credentials = Credentials {
             client_id: "test-client".into(),
             client_secret: "test-secret".into(),
-        },
-        0,
-        |url| tx.send(url).unwrap(),
-    );
+        };
+        let open = |url| tx.send(url).unwrap();
+        if scopes.is_empty() {
+            api.login(credentials, 0, open).await
+        } else {
+            api.login_with_scopes(credentials, 0, scopes, open).await
+        }
+    };
     let browser = async {
         let url = rx.await.unwrap();
         assert_eq!(url.path(), "/v1/auth/oauth/authorize");
@@ -30,7 +43,7 @@ async fn consent(api: &Dashboard, result: &str) -> anyhow::Result<()> {
         let query = url.query_pairs().collect::<HashMap<_, _>>();
         assert_eq!(query["client_id"], "test-client");
         assert_eq!(query["response_type"], "code");
-        assert_eq!(query["scope"], "activity:read route:read");
+        assert_eq!(query["scope"], expected);
         let state = &query["state"];
         assert!(state.len() >= 32);
         let redirect = &query["redirect_uri"];
@@ -101,11 +114,190 @@ async fn login_denial_does_not_replace_session_and_logout_is_local() {
             .contains("denied")
     );
     assert_eq!(api.status().unwrap(), "Signed in locally");
+    let saved = api.saved_credentials().unwrap();
+    assert_eq!(saved.client_id, "test-client");
+    assert_eq!(saved.client_secret, "test-secret");
+    assert_eq!(
+        api.scope_status().unwrap(),
+        "Scopes requested (unconfirmed): activity:read route:read"
+    );
     api.logout().unwrap();
     api.logout().unwrap();
     assert_eq!(api.status().unwrap(), "Signed out");
+    assert!(api.saved_credentials().is_err());
     assert!(api.list("routes", 1, 10).await.is_err());
     assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn partial_grant_rejects_missing_write_without_replacing_saved_session() {
+    let server = MockServer::start().await;
+    let api = signed_in(&server, 3600).await;
+    let previous = api.scope_status().unwrap();
+    Mock::given(method("POST"))
+        .and(path("/v1/auth/oauth/token"))
+        .and(body_string_contains("code=partial"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token":"partial", "expires_in":30,
+            "scope":"activity:read route:read route:write"
+        })))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let error = consent_with_scopes(
+        &api,
+        "code=partial",
+        &["route:write".into(), "workout:write".into()],
+        "activity:read route:read route:write workout:write",
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("hammerhead auth login --scope workout:write")
+    );
+    assert_eq!(api.status().unwrap(), "Signed in locally");
+    assert_eq!(api.scope_status().unwrap(), previous);
+}
+
+#[tokio::test]
+async fn refresh_preserves_requested_scopes_until_server_reports_grants() {
+    let server = MockServer::start().await;
+    let api = client(&server);
+    for (field, body) in [
+        (
+            "code=scoped",
+            json!({"access_token":"first","refresh_token":"one","expires_in":30}),
+        ),
+        (
+            "refresh_token=one",
+            json!({"access_token":"second","refresh_token":"two","expires_in":30}),
+        ),
+        (
+            "refresh_token=two",
+            json!({"access_token":"third","expires_in":3600,"scope":"route:read"}),
+        ),
+    ] {
+        Mock::given(method("POST"))
+            .and(path("/v1/auth/oauth/token"))
+            .and(body_string_contains(field))
+            .respond_with(ResponseTemplate::new(200).set_body_json(body))
+            .expect(1)
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("POST"))
+        .and(path("/v1/api/metrics"))
+        .and(header("authorization", "Bearer second"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    let expected = "activity:read route:read metrics:write";
+    consent_with_scopes(
+        &api,
+        "code=scoped",
+        &[
+            "route:read".into(),
+            "metrics:write".into(),
+            "metrics:write".into(),
+        ],
+        expected,
+    )
+    .await
+    .unwrap();
+    let requested = format!("Scopes requested (unconfirmed): {expected}");
+    assert_eq!(api.scope_status().unwrap(), requested);
+    let metrics = json!({"powerFtp":200});
+    api.push_metrics(metrics.clone()).await.unwrap();
+    assert_eq!(api.scope_status().unwrap(), requested);
+    let error = api.push_metrics(metrics).await.unwrap_err();
+    assert!(error.to_string().contains("--scope metrics:write"));
+    assert_eq!(api.scope_status().unwrap(), "Scopes granted: route:read");
+    assert_eq!(server.received_requests().await.unwrap().len(), 4);
+}
+
+#[tokio::test]
+async fn legacy_session_keeps_read_access_and_unknown_scopes_after_refresh() {
+    let server = MockServer::start().await;
+    let entry =
+        keyring::Entry::new_with_credential(Box::new(keyring::mock::MockCredential::default()));
+    entry
+        .set_password(
+            &json!({
+                "credentials":{"client_id":"test-client","client_secret":"test-secret"},
+                "access_token":"old","refresh_token":"first","expires_at":0
+            })
+            .to_string(),
+        )
+        .unwrap();
+    let api = Dashboard::new(format!("{}/v1", server.uri()), entry).unwrap();
+    assert!(api.scope_status().unwrap().contains("unknown"));
+    Mock::given(method("POST"))
+        .and(path("/v1/auth/oauth/token"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"access_token":"new","expires_in":3600})),
+        )
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/v1/api/routes"))
+        .and(header("authorization", "Bearer new"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"data":[]})))
+        .expect(1)
+        .mount(&server)
+        .await;
+    api.list("routes", 1, 10).await.unwrap();
+    assert!(api.scope_status().unwrap().contains("unknown"));
+    let error = api.delete_route("legacy").await.unwrap_err();
+    assert!(error.to_string().contains("--scope route:write"));
+    assert_eq!(server.received_requests().await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn deauthorize_posts_refreshed_access_token_and_clears_only_on_success() {
+    for status in [403, 307, 200] {
+        let server = MockServer::start().await;
+        let api = signed_in(&server, 30).await;
+        Mock::given(method("POST"))
+            .and(path("/v1/auth/oauth/token"))
+            .and(body_string_contains("refresh_token=refresh-one"))
+            .respond_with(
+                ResponseTemplate::new(200)
+                    .set_body_json(json!({"access_token":"new+token","expires_in":3600})),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/auth/oauth/deauthorize"))
+            .and(header("content-type", "application/x-www-form-urlencoded"))
+            .and(body_string(
+                "client_id=test-client&client_secret=test-secret&token=new%2Btoken",
+            ))
+            .respond_with(
+                ResponseTemplate::new(status)
+                    .insert_header("location", "/unexpected")
+                    .set_body_string("test-secret"),
+            )
+            .expect(1)
+            .mount(&server)
+            .await;
+        let result = api.deauthorize().await;
+        if status == 200 {
+            result.unwrap();
+            assert_eq!(api.status().unwrap(), "Signed out");
+            assert!(api.deauthorize().await.is_err());
+        } else {
+            let error = result.unwrap_err();
+            assert!(!format!("{error:#}").contains("test-secret"));
+            assert_eq!(api.status().unwrap(), "Signed in locally");
+        }
+        assert_eq!(server.received_requests().await.unwrap().len(), 3);
+    }
 }
 
 #[tokio::test]

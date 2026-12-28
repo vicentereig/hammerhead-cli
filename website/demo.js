@@ -2,9 +2,26 @@
 const $ = id => document.getElementById(id);
 const fmt = n => n.toLocaleString("en-US");
 const tabs = [...document.querySelectorAll(".switch button")];
+// Map coordinates followed by desktop and optional mobile text offsets.
 const labels = [
-  [["Puertomingalvo",214,340,0,45],["Linares de Mora",402,208,-30,-44],["Valdelinares",563,217,-30,73],["Gúdar",737,82,0,-18,1],["Allepuz",846,109,0,-22,1],["Fortanete",742,443,0,-17,1],["Mosqueruela",403,436,0,-18,1],["Miravete de la Sierra",997,233,12,65]],
-  [["Pitarque",130,287,0,-40],["Cantavieja",487,87,0,-37],["Fortanete",463,280,0,32,1],["Mosqueruela",798,275,0,63],["Puertomingalvo",989,364,0,60],["Penyagolosa",1077,207,0,-15,1]]
+  [
+    ["Puertomingalvo",214,340,0,66,-36,90],
+    ["Linares de Mora",402,208,-30,-44],
+    ["Valdelinares",563,217,-30,73,-30,90],
+    ["Gúdar",737,82,0,-18,-10,-20],
+    ["Allepuz",846,109,0,-22],
+    ["Fortanete",742,443,0,-17],
+    ["Mosqueruela",403,436,0,-18,20,-18],
+    ["Miravete de la Sierra",997,233,12,65,12,90]
+  ],
+  [
+    ["Pitarque",130,287,65,10,100,55],
+    ["Cantavieja",487,87,0,-37],
+    ["Fortanete",463,280,0,32,0,48],
+    ["Mosqueruela",798,275,-40,90,-80,120],
+    ["Puertomingalvo",989,364,0,74,0,90],
+    ["Penyagolosa",1077,207,0,-15]
+  ]
 ];
 let ride, track, profile;
 function select(which) {
@@ -16,8 +33,8 @@ function select(which) {
   const high = points[peak][2];
   $("terrain").setAttribute("href",map);
   $("compass").setAttribute("transform","rotate("+north+")");
-  $("names").innerHTML = labels[which].map(([name,x,y,dx,dy,secondary]) =>
-    `<g class="${secondary?'secondary':''}"><circle cx="${x}" cy="${y}" r="3.5" stroke="#fff9e8" fill="#222"/><text x="${x+dx}" y="${y+dy}" text-anchor="middle">${name}</text></g>`).join("");
+  $("names").innerHTML = labels[which].map(([name,x,y,dx,dy,mx=dx,my=dy]) =>
+    `<g><circle cx="${x}" cy="${y}" r="3.5" stroke="#fff9e8" fill="#222"/><text style="--shift:translate(${mx-dx}px,${my-dy}px)" x="${x+dx}" y="${y+dy}" text-anchor="middle">${name}</text></g>`).join("");
   track = points.map(([x,y])=>x+","+y);
   profile = points.map(([, ,h,d])=>[(d/last[3]*1000).toFixed(2),(120-(h-low)/(high-low)*110).toFixed(2)]);
   for(const id of ["casing","track"]) $(id).setAttribute("d","M"+track.join(" "));

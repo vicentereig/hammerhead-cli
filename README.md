@@ -4,7 +4,7 @@
 
 [Explore the rides](https://oss.vicente.services/hammerhead-cli/#rides) · [Sign in](#sign-in) · [Commands](#commands) · [Webhooks](#receive-webhooks)
 
-`hammerhead` is an unofficial macOS command-line client for Hammerhead Dashboard. It reads activities and saved routes, shows individual ride details and downloads original FIT files. It requests only `activity:read` and `route:read`.
+`hammerhead` is an unofficial macOS command-line client for Hammerhead Dashboard. It reads activities and saved routes, shows individual ride details and downloads original FIT files. With your permission it can also manage routes and workouts and send training metrics.
 
 ## Installation
 
@@ -31,13 +31,20 @@ cargo install --git https://github.com/vicentereig/hammerhead-cli --locked
 
 The CLI stores one client and session in macOS Keychain. It refreshes tokens as needed. Your SRAM password stays in the browser. The [authentication research](AUTH.md) explains why this build requires personal API credentials.
 
+### Write permissions
+
+Login requests `activity:read` and `route:read` by default. For route uploads, run `hammerhead auth login --reuse-client --scope route:write` with a saved client. On first login omit `--reuse-client`. Repeat `--scope` for each permission you need on that login, including `workout:write` for workouts and `metrics:write` for training metrics.
+
+Check `hammerhead auth status` for the scopes Hammerhead granted. If the server omits scopes, the CLI reports the requested permissions and the server still enforces access. Older sessions with unknown permissions allow reads only. Sign in again to enable writes.
+
 ## Commands
 
 | Command | Result |
 | --- | --- |
 | `hammerhead auth status` | Check local session and expiry without contacting Hammerhead |
 | `hammerhead auth logout` | Delete the local credentials and tokens, leaving the server connection intact |
-| `hammerhead activities list` | Print a page of ride summaries as JSON |
+| `hammerhead auth deauthorize --confirm-delete-imports` | Revoke access and permanently delete routes and workouts imported by this client |
+| `hammerhead activities list [--start-date YYYY-MM-DD]` | Print a page of ride summaries as JSON, optionally filtered by start date |
 | `hammerhead activities get ID` | Print a single activity as JSON |
 | `hammerhead activities download ID --output PATH` | Save a new FIT file without overwriting an existing file |
 | `hammerhead activities sync --directory DIR` | Download missing FIT files and print JSON counts for downloaded and skipped rides |
@@ -45,8 +52,19 @@ The CLI stores one client and session in macOS Keychain. It refreshes tokens as 
 | `hammerhead webhooks listen` | Receive verified activity notifications on loopback |
 | `hammerhead webhooks listen --json` | Print one JSON line per verified delivery |
 | `hammerhead routes list` | Print a page of route summaries as JSON |
+| `hammerhead routes upload FILE` | Create a route from GPX, FIT, TCX, KML or KMZ |
+| `hammerhead routes update ID FILE --yes` | Replace a route |
+| `hammerhead routes delete ID --yes` | Delete a route |
+| `hammerhead workouts upload FILE [--planned-date YYYY-MM-DD]` | Create a FIT or ZWO workout |
+| `hammerhead workouts update ID FILE [--planned-date YYYY-MM-DD] --yes` | Replace a workout |
+| `hammerhead workouts delete ID --yes` | Delete a workout |
+| `hammerhead metrics push FILE --yes` | Send a JSON object with training metrics |
 
 Both list commands take `--page` (starts at 1) and `--per-page` (1–100, default 10). Get the activity ID from the `data` array. If a command reports access denied, repeat login and check the granted permissions.
+
+Uploads create a new item each time. Save the returned JSON ID for later updates. Check all pages of `routes list` before repeating an upload, especially after a timeout. The [public API](https://api.hammerhead.io/v1/docs/openapi.yml) has no route visibility field or workout listing operation. The CLI does not share routes.
+
+Metrics accept `weightInKilograms` as a number, `maxHr`, `restingHr` and `powerFtp` as integers, and `heartRateZones` or `powerZones` as arrays. Each zone has integer `min` and `max` bounds and an optional string `name`.
 
 ## Keep a local ride archive
 
@@ -72,9 +90,9 @@ Signature encoding remains unverified against live deliveries. The listener acce
 
 On macOS with a current Rust toolchain, run `cargo install --locked --path .` to install the binary in Cargo’s bin directory. The repository and Cargo package are named `hammerhead-cli`.
 
-Run `cargo test --locked`. The [integration tests](tests/) use real loopback listeners, synthetic HTTP responses and an in-memory credential store. They need no account or secrets. Live developer registration, callback acceptance, SRAM consent and webhook delivery still need verification with a registered app.
+Run `cargo test --locked`. The [integration tests](tests/) use real loopback listeners, synthetic HTTP responses and an in-memory credential store. They need no account or secrets. Live webhook delivery still needs verification with a registered app.
 
-Run `node --test tests/site.test.cjs` to check public asset references, social image dimensions, ride data and the install commands copied by the site.
+Run `node --test tests/site.test.cjs` to check public asset references, social image dimensions, ride data and the install commands copied by the site. The label collision test requires `playwright-core` and Chromium. Set `PLAYWRIGHT_CORE` to an external module path and `CHROME_PATH` to a browser executable if needed.
 
 ### Publishing a release
 

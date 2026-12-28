@@ -13,6 +13,8 @@ use tokio::{net::TcpListener, sync::mpsc, time::timeout};
 
 use crate::Dashboard;
 
+const READ_SCOPES: [&str; 2] = ["activity:read", "route:read"];
+
 #[derive(Serialize, Deserialize)]
 pub struct Credentials {
     pub client_id: String,
@@ -25,6 +27,16 @@ pub(crate) struct Session {
     pub access_token: String,
     refresh_token: Option<String>,
     expires_at: u64,
+    #[serde(default)]
+    scopes: Scopes,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+enum Scopes {
+    #[default]
+    Unknown,
+    Requested(String),
+    Granted(String),
 }
 
 #[derive(Deserialize)]
@@ -32,6 +44,7 @@ struct Tokens {
     access_token: String,
     refresh_token: Option<String>,
     expires_in: u64,
+    scope: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -49,6 +62,26 @@ fn now() -> u64 {
 }
 
 impl Session {
+    pub(crate) fn require_scope(&self, scope: &str) -> Result<()> {
+        let allowed = match &self.scopes {
+            Scopes::Granted(value) | Scopes::Requested(value) => {
+                value.split_ascii_whitespace().any(|s| s == scope)
+            }
+            // Older versions only requested the two default read scopes.
+            Scopes::Unknown => READ_SCOPES.contains(&scope),
+        };
+        ensure!(
+            allowed,
+            "Missing {scope} permission. Run hammerhead auth login{} and approve it in the browser",
+            if scope.ends_with(":write") {
+                format!(" --scope {scope}")
+            } else {
+                String::new()
+            }
+        );
+        Ok(())
+    }
+
     pub fn needs_refresh(&self) -> bool {
         self.expires_at <= now() + 60
     }
@@ -75,6 +108,22 @@ impl Dashboard {
         })
     }
 
+    pub fn saved_credentials(&self) -> Result<Credentials> {
+        Ok(self
+            .session()?
+            .context("Signed out. Run hammerhead auth login")?
+            .credentials)
+    }
+
+    pub fn scope_status(&self) -> Result<String> {
+        Ok(match self.session()?.map(|s| s.scopes) {
+            None => "Signed out".into(),
+            Some(Scopes::Unknown) => "Scopes unknown (legacy session)".into(),
+            Some(Scopes::Requested(value)) => format!("Scopes requested (unconfirmed): {value}"),
+            Some(Scopes::Granted(value)) => format!("Scopes granted: {value}"),
+        })
+    }
+
     pub fn logout(&self) -> Result<()> {
         match self.entry.delete_credential() {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
@@ -82,11 +131,39 @@ impl Dashboard {
         }
     }
 
+    /// Unlink the account and remove its imported routes and workouts on Hammerhead.
+    pub async fn deauthorize(&self) -> Result<()> {
+        let mut session = self
+            .session()?
+            .context("Signed out. Run hammerhead auth login")?;
+        if session.needs_refresh() {
+            session = self.refresh(session).await?;
+        }
+        let response = self
+            .http
+            .post(format!("{}/auth/oauth/deauthorize", self.base))
+            .form(&[
+                ("client_id", &session.credentials.client_id),
+                ("client_secret", &session.credentials.client_secret),
+                ("token", &session.access_token),
+            ])
+            .send()
+            .await?;
+        ensure!(
+            response.status().is_success(),
+            "Deauthorization failed ({})",
+            response.status()
+        );
+        self.logout()
+            .context("Account unlinked but could not clear Keychain. Run hammerhead auth logout")
+    }
+
     async fn exchange(
         &self,
         credentials: Credentials,
         fields: &[(&str, &str)],
-        previous: Option<String>,
+        previous: Option<&str>,
+        scopes: Scopes,
     ) -> Result<Session> {
         let mut form = fields.to_vec();
         form.push(("client_id", &credentials.client_id));
@@ -113,28 +190,38 @@ impl Dashboard {
             !tokens.access_token.is_empty() && tokens.expires_in > 0,
             "Invalid access token or lifetime"
         );
-        let session = Session {
+        Ok(Session {
             credentials,
             access_token: tokens.access_token,
-            refresh_token: tokens.refresh_token.filter(|s| !s.is_empty()).or(previous),
+            refresh_token: tokens
+                .refresh_token
+                .filter(|s| !s.is_empty())
+                .or_else(|| previous.map(str::to_owned)),
             expires_at: now().saturating_add(tokens.expires_in),
-        };
+            scopes: tokens.scope.map(Scopes::Granted).unwrap_or(scopes),
+        })
+    }
+
+    fn save_session(&self, session: &Session) -> Result<()> {
         self.entry
-            .set_password(&serde_json::to_string(&session)?)
-            .context("Could not save credentials in Keychain")?;
-        Ok(session)
+            .set_password(&serde_json::to_string(session)?)
+            .context("Could not save credentials in Keychain")
     }
 
     pub(crate) async fn refresh(&self, session: Session) -> Result<Session> {
         let token = session
             .refresh_token
             .context("No refresh token. Run hammerhead auth login")?;
-        self.exchange(
-            session.credentials,
-            &[("grant_type", "refresh_token"), ("refresh_token", &token)],
-            Some(token.clone()),
-        )
-        .await
+        let refreshed = self
+            .exchange(
+                session.credentials,
+                &[("grant_type", "refresh_token"), ("refresh_token", &token)],
+                Some(&token),
+                session.scopes,
+            )
+            .await?;
+        self.save_session(&refreshed)?;
+        Ok(refreshed)
     }
 
     pub async fn login(
@@ -143,10 +230,34 @@ impl Dashboard {
         port: u16,
         open: impl FnOnce(Url),
     ) -> Result<()> {
+        self.login_with_scopes(credentials, port, &[], open).await
+    }
+
+    pub async fn login_with_scopes(
+        &self,
+        credentials: Credentials,
+        port: u16,
+        scopes: &[String],
+        open: impl FnOnce(Url),
+    ) -> Result<()> {
         ensure!(
             !credentials.client_id.is_empty() && !credentials.client_secret.is_empty(),
             "Missing API client ID or secret"
         );
+        let mut requested = READ_SCOPES.to_vec();
+        for scope in scopes {
+            if !requested.contains(&scope.as_str()) {
+                ensure!(
+                    matches!(
+                        scope.as_str(),
+                        "route:write" | "workout:write" | "metrics:write"
+                    ),
+                    "Unsupported Hammerhead scope: {scope}"
+                );
+                requested.push(scope);
+            }
+        }
+        let requested = requested.join(" ");
         let listener = TcpListener::bind(("127.0.0.1", port))
             .await
             .context("Cannot listen for OAuth on loopback. Check that the port is free")?;
@@ -158,7 +269,7 @@ impl Dashboard {
             ("response_type", "code"),
             ("client_id", &credentials.client_id),
             ("redirect_uri", &redirect),
-            ("scope", "activity:read route:read"),
+            ("scope", &requested),
             ("state", &state),
         ]);
 
@@ -213,16 +324,21 @@ impl Dashboard {
         })
         .await
         .context("Login timed out. Run hammerhead auth login again")??;
-        self.exchange(
-            credentials,
-            &[
-                ("grant_type", "authorization_code"),
-                ("redirect_uri", &redirect),
-                ("code", &code),
-            ],
-            None,
-        )
-        .await?;
-        Ok(())
+        let session = self
+            .exchange(
+                credentials,
+                &[
+                    ("grant_type", "authorization_code"),
+                    ("redirect_uri", &redirect),
+                    ("code", &code),
+                ],
+                None,
+                Scopes::Requested(requested),
+            )
+            .await?;
+        for scope in scopes.iter().filter(|s| s.ends_with(":write")) {
+            session.require_scope(scope)?;
+        }
+        self.save_session(&session)
     }
 }

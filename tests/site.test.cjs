@@ -132,3 +132,52 @@ test('header, footer and favicon share the Hammerhead CLI logo', () => {
   assert.match(html, /<link rel="icon" [^>]*href="logo\.svg"/);
   assert.match(read('logo.svg'), /<svg [^>]*aria-label="hammerhead-cli"/);
 });
+
+test('rendered map labels clear the full route at desktop and mobile widths', async t => {
+  let chromium;
+  try { ({chromium} = require(process.env.PLAYWRIGHT_CORE || 'playwright-core')); }
+  catch { return t.skip('playwright-core is not installed'); }
+  const executablePath = process.env.CHROME_PATH;
+  const browser = await chromium.launch({headless: true, ...(executablePath && {executablePath})});
+  try {
+    for (const width of [1440, 760, 421, 390]) {
+      const page = await browser.newPage({viewport: {width, height: 900}});
+      await page.goto(require('node:url').pathToFileURL(path.join(dir, 'index.html')).href);
+      await page.evaluate(() => document.fonts.ready);
+      for (let ride = 0; ride < 2; ride++) {
+        await page.locator('.switch button').nth(ride).click();
+        assert.equal(await page.locator('#names text:visible').count(), [8, 6][ride]);
+        const collisions = await page.evaluate(() => {
+          const route = document.querySelector('#track');
+          const length = route.getTotalLength();
+          const radius = document.querySelector('#rider circle').r.baseVal.value;
+          const boxes = [...document.querySelectorAll('#names text')].map(text => {
+            const b = text.getBBox(), m = new DOMMatrix(getComputedStyle(text).transform);
+            const x = b.x + m.e, y = b.y + m.f;
+            return {name: text.textContent, x, y, right: x + b.width, bottom: y + b.height};
+          });
+          const problems = [];
+          for (const [i, b] of boxes.entries()) {
+            if (b.x < 4 || b.y < 4 || b.right > 1196 || b.bottom > 516) problems.push(b.name);
+            for (const other of boxes.slice(i + 1)) {
+              if (other.x < b.right + 8 && other.right > b.x - 8 &&
+                  other.y < b.bottom + 8 && other.bottom > b.y - 8) problems.push([b.name, other.name]);
+            }
+          }
+          // Include the rider and the label halo at every position along the route.
+          for (let d = 0; d <= length; d++) {
+            const p = route.getPointAtLength(d);
+            for (const b of boxes) {
+              const dx = Math.max(0, b.x - p.x, p.x - b.right);
+              const dy = Math.max(0, b.y - p.y, p.y - b.bottom);
+              if (Math.hypot(dx, dy) < radius + 3) return [...problems, b.name];
+            }
+          }
+          return problems;
+        });
+        assert.deepEqual(collisions, [], `width ${width}, ride ${ride}`);
+      }
+      await page.close();
+    }
+  } finally { await browser.close(); }
+});

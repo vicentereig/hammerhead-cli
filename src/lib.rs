@@ -1,6 +1,7 @@
 pub mod activities;
 mod auth;
 pub mod webhooks;
+mod writes;
 pub use auth::Credentials;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -18,6 +19,7 @@ impl Dashboard {
     pub fn new(base: String, entry: keyring::Entry) -> Result<Self> {
         let http = Client::builder()
             .redirect(redirect::Policy::none())
+            .retry(reqwest::retry::never())
             .timeout(Duration::from_secs(60))
             .user_agent(concat!("hammerhead-cli/", env!("CARGO_PKG_VERSION")))
             .build()?;
@@ -25,26 +27,45 @@ impl Dashboard {
     }
 
     async fn read(&self, path: &str) -> Result<Response> {
+        let scope = if path.starts_with("routes?") {
+            "route:read"
+        } else {
+            "activity:read"
+        };
+        self.authorized(scope, || self.http.get(format!("{}/api/{path}", self.base)))
+            .await
+    }
+
+    // Only retry an explicit authentication rejection. A lost response could
+    // mean that a route was created even though the client never received an ID.
+    async fn authorized(
+        &self,
+        scope: &str,
+        build: impl Fn() -> reqwest::RequestBuilder,
+    ) -> Result<Response> {
         let mut session = self
             .session()?
             .context("Signed out. Run hammerhead auth login")?;
+        session.require_scope(scope)?;
         let refreshing = session.needs_refresh();
         if refreshing {
             session = self.refresh(session).await?;
+            session.require_scope(scope)?;
         }
-        let fetch = |token: &str| {
-            self.http
-                .get(format!("{}/api/{path}", self.base))
-                .bearer_auth(token)
-                .send()
-        };
+        let fetch = |token: &str| build().bearer_auth(token).send();
         let mut response = fetch(&session.access_token).await?;
         if response.status() == StatusCode::UNAUTHORIZED && !refreshing {
             session = self.refresh(session).await?;
+            session.require_scope(scope)?;
             response = fetch(&session.access_token).await?;
         }
         match response.status() {
             StatusCode::UNAUTHORIZED => bail!("Session rejected. Run hammerhead auth login"),
+            StatusCode::FORBIDDEN if scope.ends_with(":write") => {
+                bail!(
+                    "Access denied. Check client permissions and run hammerhead auth login --reuse-client --scope {scope}"
+                )
+            }
             StatusCode::FORBIDDEN => {
                 bail!("Access denied. Check the permissions granted during hammerhead auth login")
             }
@@ -62,6 +83,20 @@ impl Dashboard {
             "Invalid resource"
         );
         let path = format!("{resource}?page={page}&perPage={per_page}");
+        Ok(self.read(&path).await?.json().await?)
+    }
+
+    pub async fn list_activities(
+        &self,
+        page: u32,
+        per_page: u8,
+        start_date: Option<&str>,
+    ) -> Result<Value> {
+        let Some(date) = start_date else {
+            return self.list("activities", page, per_page).await;
+        };
+        validate_date(date)?;
+        let path = format!("activities?page={page}&perPage={per_page}&startDate={date}");
         Ok(self.read(&path).await?.json().await?)
     }
 
@@ -84,13 +119,24 @@ impl Dashboard {
     }
 }
 
+fn validate_date(date: &str) -> Result<()> {
+    ensure!(
+        date.len() == 10
+            && date
+                .parse::<chrono::NaiveDate>()
+                .is_ok_and(|d| d.to_string() == date),
+        "Expected a calendar date in YYYY-MM-DD format"
+    );
+    Ok(())
+}
+
 fn validate_id(id: &str) -> Result<()> {
     ensure!(
         !matches!(id, "" | "." | "..")
             && id
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c)),
-        "Invalid activity ID"
+        "Invalid resource ID"
     );
     Ok(())
 }

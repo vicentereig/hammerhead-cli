@@ -113,3 +113,47 @@ fn cli_requires_a_secret_a_nonzero_interval_and_an_archive_directory() {
         );
     }
 }
+
+#[test]
+fn mutations_require_explicit_confirmation_before_keychain_access() {
+    for args in [
+        &["routes", "delete", "r1"][..],
+        &["routes", "update", "r1", "ride.gpx"],
+        &["workouts", "delete", "w1"],
+        &["workouts", "update", "w1", "training.fit"],
+        &["metrics", "push", "metrics.json"],
+        &["auth", "deauthorize"],
+    ] {
+        let output = Command::new(EXE).args(args).output().unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let flag = if args[0] == "auth" {
+            "--confirm-delete-imports"
+        } else {
+            "--yes"
+        };
+        assert!(String::from_utf8_lossy(&output.stderr).contains(flag));
+    }
+}
+
+#[test]
+fn new_commands_expose_their_options_and_reject_unknown_scopes() {
+    for (group, action, flag) in [
+        ("routes", "upload", "<FILE>"),
+        ("auth", "login", "--reuse-client"),
+        ("activities", "list", "--start-date"),
+        ("workouts", "upload", "--planned-date"),
+        ("metrics", "push", "--yes"),
+    ] {
+        let output = Command::new(EXE)
+            .args([group, action, "--help"])
+            .output()
+            .unwrap();
+        assert!(output.status.success());
+        assert!(String::from_utf8_lossy(&output.stdout).contains(flag));
+    }
+    let output = Command::new(EXE)
+        .args(["auth", "login", "--scope", "activity:write"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+}

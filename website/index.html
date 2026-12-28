@@ -110,10 +110,12 @@
       </ol>
     </section>
     <section class="chapter" id="commands">
-      <div class="heading"><h2>After the ride.</h2><span class="label">03 / Commands</span></div>
+      <div class="heading"><h2>Ride commands.</h2><span class="label">03 / Commands</span></div>
       <div class="cheatsheet">
         <p>List ten rides</p><div class="command"><code>hammerhead activities list --per-page 10</code></div>
         <p>Browse saved routes</p><div class="command"><code>hammerhead routes list</code></div>
+        <p>Allow route uploads with your saved client</p><div class="command"><code>hammerhead auth login --reuse-client --scope route:write</code></div>
+        <p>Save a route from a local file</p><div class="command"><code>hammerhead routes upload FILE</code></div>
         <p>Watch for new activities every five minutes</p><div class="command"><code>hammerhead activities watch</code></div>
         <p>Stream signed notifications with a <a href="https://github.com/vicentereig/hammerhead-cli#receive-webhooks">webhook</a></p><div class="command"><code>hammerhead webhooks listen --json</code></div>
       </div>

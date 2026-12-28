@@ -87,8 +87,7 @@ footer img{grid-row:span 2}
   .switch button span{display:block;margin:.25rem 0 0}
   .stats{grid-template-columns:1fr 1fr;gap:0;font-size:.7rem}
   .stats div{padding:.8rem 1rem;border-bottom:1px solid #445054}
-  .map text{font-size:27px;stroke-width:6px}
-  .map .secondary{display:none}
+  .map text{font-size:27px;stroke-width:6px;transform:var(--shift)}
   .graph{margin:1rem 1rem 0}
   .scale{padding:.35rem .7rem .75rem;font-size:.72rem;text-transform:none}
   .scale button{padding:.65rem .15rem}
